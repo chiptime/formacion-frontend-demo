@@ -24,7 +24,7 @@
   "devDependencies": {
     "@commitlint/cli": "^19.8.1",
     "@commitlint/config-conventional": "^19.8.1",
-    "@eslint/js": "^9.39.5",
+    "@eslint/js": "^10.0.1",
     "@ui5/cli": "^4.1.0",
     "eslint": "^9.39.5",
     "globals": "^17.14.0",
