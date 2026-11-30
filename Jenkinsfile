@@ -82,7 +82,13 @@ pipeline {
       steps {
         // "What was validated in PRE is what ships": the tree about to go to PRO
         // must be identical to the latest release candidate tag.
+        // Exception: a hotfix/* merged into pro is a PATCH built from pro itself,
+        // so there is no rc to compare with (it is back-merged to pre afterwards).
         sh '''
+          if git log -1 --format=%B HEAD | grep -q 'hotfix/'; then
+            echo "Hotfix: se despliega como PATCH sin rc previo; recuerda el back-merge a pre, qua y dev."
+            exit 0
+          fi
           RC_TAG=$(git tag --list 'v*-rc.*' --sort=-v:refname | head -n 1)
           if [ -z "$RC_TAG" ]; then
             echo "No hay ningún tag rc (v*-rc.*): primero hay que validar en PRE." >&2
