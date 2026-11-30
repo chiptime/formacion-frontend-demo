@@ -1,0 +1,45 @@
+<mvc:View
+  controllerName="demo.pedidos.controller.Orders"
+  xmlns:mvc="sap.ui.core.mvc"
+  xmlns="sap.m"
+  displayBlock="true"
+>
+  <Page title="{i18n>ordersTitle}">
+    <content>
+      <!-- Deployment info from version.json; hidden when the file is missing. -->
+      <MessageStrip
+        id="versionBanner"
+        text="{version>/label}"
+        type="Information"
+        showIcon="true"
+        visible="{version>/visible}"
+        class="sapUiSmallMargin"
+      />
+      <Table id="ordersTable" items="{/orders}" noDataText="{i18n>noData}">
+        <columns>
+          <Column><Text text="{i18n>colId}" /></Column>
+          <Column><Text text="{i18n>colCustomer}" /></Column>
+          <Column><Text text="{i18n>colDate}" /></Column>
+          <Column hAlign="End"><Text text="{i18n>colAmount}" /></Column>
+          <Column><Text text="{i18n>colStatus}" /></Column>
+        </columns>
+        <items>
+          <ColumnListItem>
+            <cells>
+              <ObjectIdentifier title="{id}" />
+              <Text text="{customer}" />
+              <Text text="{date}" />
+              <ObjectNumber
+                number="{parts: ['amount', 'currency'], formatter: '.formatter.formatAmount'}"
+              />
+              <ObjectStatus
+                text="{path: 'status', formatter: '.formatter.statusText'}"
+                state="{path: 'status', formatter: '.formatter.statusState'}"
+              />
+            </cells>
+          </ColumnListItem>
+        </items>
+      </Table>
+    </content>
+  </Page>
+</mvc:View>

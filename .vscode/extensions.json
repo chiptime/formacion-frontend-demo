@@ -1,0 +1,9 @@
+{
+  "recommendations": [
+    "dbaeumer.vscode-eslint",
+    "esbenp.prettier-vscode",
+    "SAPOSS.vscode-ui5-language-assistant",
+    "anthropic.claude-code",
+    "google.geminicodeassist"
+  ]
+}

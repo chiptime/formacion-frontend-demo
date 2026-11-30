@@ -1,0 +1,38 @@
+{
+  "name": "formacion-frontend-demo",
+  "version": "1.0.0",
+  "description": "Aplicación OpenUI5 mínima (Pedidos) para demostrar el flujo de trabajo frontend: ramas, calidad, CI y releases.",
+  "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/chiptime/formacion-frontend-demo.git"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "ui5 serve --open index.html",
+    "build": "ui5 build --clean-dest --dest dist",
+    "lint": "eslint . && prettier --check .",
+    "lint:fix": "eslint . --fix && prettier --write .",
+    "format": "prettier --write .",
+    "test": "jest --coverage",
+    "test:watch": "jest --watch",
+    "prepare": "husky || true"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^19.8.1",
+    "@commitlint/config-conventional": "^19.8.1",
+    "@eslint/js": "^9.39.5",
+    "@ui5/cli": "^4.1.0",
+    "eslint": "^9.39.5",
+    "globals": "^17.14.0",
+    "husky": "^9.1.7",
+    "jest": "^30.5.2",
+    "jest-junit": "^17.0.0",
+    "lint-staged": "^16.4.0",
+    "prettier": "^3.10.1",
+    "semantic-release": "^24.2.9"
+  }
+}

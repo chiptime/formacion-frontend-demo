@@ -1,0 +1,6 @@
+# UI5 Tooling descriptor. The UI5 libraries come from the CDN (see webapp/index.html),
+# so no "framework" section is needed and `npm run build` has nothing to download.
+specVersion: "4.0"
+type: application
+metadata:
+  name: formacion-frontend-demo

@@ -1,0 +1,146 @@
+// Declarative pipeline for the "Pedidos" demo app.
+// Stages are ordered cheap-first: a lint error fails in seconds, before the
+// slower steps (build, SonarQube analysis) even start.
+pipeline {
+  agent any
+
+  options {
+    timeout(time: 30, unit: 'MINUTES') // also bounds the wait for the PRO approval
+    disableConcurrentBuilds()          // one build per branch at a time
+    timestamps()
+  }
+
+  environment {
+    CI = 'true'
+    HUSKY = '0' // git hooks are for developers, not for the CI agent
+  }
+
+  stages {
+    stage('Setup') {
+      steps {
+        // Exact versions from package-lock.json; fails if it is out of sync.
+        sh 'npm ci'
+        // The checkout is detached and may not include tags: fetch them, since
+        // version.json (git describe) and the PRO check below depend on them.
+        sh 'git fetch --tags --force origin'
+      }
+    }
+
+    stage('Lint & Test') {
+      steps {
+        sh 'npm run lint'
+        // Writes coverage/lcov.info (for Sonar) and reports/junit.xml (for Jenkins).
+        sh 'npm test'
+      }
+    }
+
+    stage('Build') {
+      steps {
+        sh 'npm run build'
+        archiveArtifacts artifacts: 'dist/**', fingerprint: true
+      }
+    }
+
+    stage('SonarQube') {
+      steps {
+        script {
+          // Last published tag: SonarQube's "New Code = previous version" moves
+          // forward on every release (package.json is never bumped, see D7).
+          env.APP_VERSION = sh(
+            script: 'git describe --tags --abbrev=0 2>/dev/null || echo 0.0.0',
+            returnStdout: true
+          ).trim()
+        }
+        // 'sonar' is the server configured in Jenkins; it injects URL and token.
+        withSonarQubeEnv('sonar') {
+          sh 'npx --yes sonar-scanner -Dsonar.projectVersion="$APP_VERSION"'
+        }
+      }
+    }
+
+    stage('Quality Gate') {
+      steps {
+        // SonarQube calls back through its webhook; a failed gate stops the build.
+        timeout(time: 5, unit: 'MINUTES') {
+          waitForQualityGate abortPipeline: true
+        }
+      }
+    }
+
+    // From here on only the environment branches run; PR-* builds stop above.
+    stage('Aprobación PRO') {
+      // beforeInput makes Jenkins evaluate "when" before "input"; without it,
+      // every branch would stop and ask for approval.
+      when {
+        branch 'pro'
+        beforeInput true
+      }
+      input {
+        message '¿Desplegar en PRO?'
+        ok 'Desplegar'
+      }
+      steps {
+        // "What was validated in PRE is what ships": the tree about to go to PRO
+        // must be identical to the latest release candidate tag.
+        sh '''
+          RC_TAG=$(git tag --list 'v*-rc.*' --sort=-v:refname | head -n 1)
+          if [ -z "$RC_TAG" ]; then
+            echo "No hay ningún tag rc (v*-rc.*): primero hay que validar en PRE." >&2
+            exit 1
+          fi
+          if ! git diff --quiet "$RC_TAG" HEAD; then
+            echo "El código de PRO no coincide con el último rc validado en PRE ($RC_TAG)." >&2
+            echo "Promociona pre -> pro sin cambios adicionales y vuelve a lanzar." >&2
+            exit 1
+          fi
+          echo "PRO coincide con $RC_TAG"
+        '''
+      }
+    }
+
+    // Tag before deploying, so version.json in each environment shows the
+    // version actually released (rc in PRE, final version in PRO).
+    stage('Tag & Release') {
+      when {
+        anyOf {
+          branch 'pre'
+          branch 'pro'
+        }
+      }
+      steps {
+        // semantic-release needs the branch checked out by name, not detached.
+        sh 'git checkout -B "$BRANCH_NAME"'
+        // pre -> v1.2.0-rc.N, pro -> v1.2.0 (see .releaserc.json). The token is
+        // only visible inside this block and Jenkins masks it in the log.
+        withCredentials([usernamePassword(
+          credentialsId: 'github-token',
+          usernameVariable: 'GH_USER',
+          passwordVariable: 'GITHUB_TOKEN'
+        )]) {
+          sh 'npx semantic-release'
+        }
+      }
+    }
+
+    stage('Deploy') {
+      when {
+        anyOf {
+          branch 'dev'
+          branch 'qua'
+          branch 'pre'
+          branch 'pro'
+        }
+      }
+      steps {
+        // The branch name is the environment name.
+        sh './scripts/deploy.sh "$BRANCH_NAME" dist'
+      }
+    }
+  }
+
+  post {
+    always {
+      junit allowEmptyResults: true, testResults: 'reports/junit.xml'
+    }
+  }
+}

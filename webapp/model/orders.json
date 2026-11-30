@@ -1,0 +1,44 @@
+{
+  "orders": [
+    {
+      "id": "PED-1001",
+      "customer": "Ferretería Norte",
+      "date": "2026-01-12",
+      "amount": 1520.5,
+      "currency": "EUR",
+      "status": "D"
+    },
+    {
+      "id": "PED-1002",
+      "customer": "Distribuciones Sur",
+      "date": "2026-01-14",
+      "amount": 12480,
+      "currency": "EUR",
+      "status": "S"
+    },
+    {
+      "id": "PED-1003",
+      "customer": "Talleres Mediterráneo",
+      "date": "2026-01-15",
+      "amount": 310.9,
+      "currency": "EUR",
+      "status": "P"
+    },
+    {
+      "id": "PED-1004",
+      "customer": "Almacenes Centro",
+      "date": "2026-01-16",
+      "amount": 86.25,
+      "currency": "EUR",
+      "status": "N"
+    },
+    {
+      "id": "PED-1005",
+      "customer": "Suministros del Este",
+      "date": "2026-01-17",
+      "amount": 5400,
+      "currency": "EUR",
+      "status": "C"
+    }
+  ]
+}
