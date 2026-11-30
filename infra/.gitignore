@@ -1,0 +1,2 @@
+# Local secrets and generated state. Never commit this file's target.
+.env

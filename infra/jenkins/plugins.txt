@@ -1,0 +1,39 @@
+# Plugins de Jenkins instalados en la imagen (infra/jenkins/Dockerfile), con la versión que
+# resuelve jenkins-plugin-cli para Jenkins 2.541.3 LTS. Formato: <pluginId>:<version>.
+# Las dependencias transitivas las resuelve jenkins-plugin-cli. No uses comentarios en línea.
+
+# Configuración declarativa del controlador: infra/jenkins/casc.yaml
+configuration-as-code:2151.va_012b_08f3cc4
+
+# Pipeline (declarativo y scripted), Stage View, steps básicos y preferencias de opciones
+workflow-aggregator:608.v67378e9d3db_1
+
+# SCM Git
+git:5.11.0
+
+# Branch source de GitHub: job multibranch y descubrimiento de ramas y PR
+github-branch-source:1988.v87ea_66346560
+
+# SonarQube Scanner for Jenkins: withSonarQubeEnv y waitForQualityGate
+sonar:2.19.1
+
+# Vista de stages de los pipelines
+pipeline-stage-view:2.41
+
+# Job DSL: crea el job multibranch desde JCasC
+job-dsl:3752.vb_199526b_20c3
+
+# Publicación de resultados de tests (paso junit)
+junit:1446.veeff2ec8581c
+
+# withCredentials en pipelines
+credentials-binding:728.v902a_273b_8947
+
+# readJSON, findFiles, etc.
+pipeline-utility-steps:3.810.va_7672d206740
+
+# Marcas de tiempo en la consola
+timestamper:1.30
+
+# cleanWs: limpieza del workspace
+ws-cleanup:0.49

@@ -1,0 +1,35 @@
+# Plantilla de nginx para los entornos simulados. La imagen nginx la procesa al arrancar
+# (docker-entrypoint.d/20-envsubst-on-templates.sh) y escribe /etc/nginx/conf.d/default.conf.
+# NGINX_ENVSUBST_FILTER (compose.yaml) limita la sustitución a ${DEPLOY_ENV}, así que las
+# variables propias de nginx como $uri se conservan tal cual.
+
+server {
+    listen 80;
+    server_name _;
+    charset utf-8;
+
+    # Portada: si hay build desplegado se sirve su index.html; si no, la página de aviso.
+    location = / {
+        root /deploy/${DEPLOY_ENV};
+        try_files /index.html /__sin-desplegar.html;
+    }
+
+    # Build desplegado por Jenkins en /deploy/${DEPLOY_ENV} (volumen compartido, solo lectura).
+    location / {
+        root /deploy/${DEPLOY_ENV};
+        try_files $uri $uri/index.html =404;
+    }
+
+    # Metadatos del despliegue (version, commit, build, date) escritos por scripts/deploy.sh.
+    location = /version.json {
+        root /deploy/${DEPLOY_ENV};
+        add_header Cache-Control "no-store" always;
+    }
+
+    # Página "Sin desplegar todavía en <env>", generada en cada arranque por
+    # docker-entrypoint.d/30-fallback-page.sh con el nombre del entorno.
+    location = /__sin-desplegar.html {
+        root /usr/share/nginx/html;
+        add_header Cache-Control "no-store" always;
+    }
+}

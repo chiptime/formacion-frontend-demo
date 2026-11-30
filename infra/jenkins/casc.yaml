@@ -1,0 +1,115 @@
+# Jenkins Configuration as Code (JCasC) de la demo.
+#
+# Se aplica en cada arranque del controlador (CASC_JENKINS_CONFIG). Las expresiones ${VAR}
+# se expanden con variables de entorno que define infra/compose.yaml a partir de infra/.env:
+# ningún secreto vive en este archivo. Si el token de GitHub está vacío el controlador arranca
+# igual; solo falla el escaneo de ramas del job.
+
+jenkins:
+  systemMessage: "Demo de CI/CD de la formación «Buenas prácticas Frontend». Configuración declarativa: infra/jenkins/casc.yaml"
+  # Un solo ejecutor: los builds (Node) corren en este mismo contenedor y la RAM es limitada.
+  numExecutors: 1
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: "${JENKINS_ADMIN_USER}"
+          password: "${JENKINS_ADMIN_PASSWORD}"
+  authorizationStrategy:
+    # Solo para la demo: cualquier usuario identificado puede hacer de todo y los anónimos
+    # no ven nada. En un equipo real se usan roles por proyecto.
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+  globalNodeProperties:
+    - envVars:
+        # Muchas herramientas (npm, Jest, semantic-release...) pasan a modo no interactivo.
+        env:
+          - key: CI
+            value: "true"
+
+# Configuraciones globales "sin clasificar": las que su plugin no etiqueta con un @Symbol
+# se agrupan aquí con el nombre de su clase (location, sonarGlobalConfiguration).
+unclassified:
+  location:
+    # URL con la que se abre Jenkins desde el navegador del host.
+    url: "${JENKINS_URL}"
+  # Servidor SonarQube registrado con el nombre que usa el Jenkinsfile: withSonarQubeEnv('sonar').
+  sonarGlobalConfiguration:
+    installations:
+      - name: "sonar"
+        serverUrl: "http://sonarqube:9000"
+        credentialsId: "sonar-token"
+
+credentials:
+  system:
+    domainCredentials:
+      - credentials:
+          # Usuario de GitHub + fine-grained PAT. Es usernamePassword porque el branch source
+          # de GitHub y semantic-release (push de tags y releases) necesitan ambos.
+          - usernamePassword:
+              id: "github-token"
+              description: "GitHub: usuario + token del repo formacion-frontend-demo"
+              username: "${GITHUB_USER}"
+              password: "${GITHUB_TOKEN}"
+          # Token de análisis de SonarQube (lo genera infra/bootstrap-sonar.sh).
+          - string:
+              id: "sonar-token"
+              description: "SonarQube: token de análisis del servidor local"
+              secret: "${SONAR_TOKEN}"
+
+# Job multibranch creado con Job DSL en cada arranque (el script es idempotente).
+jobs:
+  - script: |
+      multibranchPipelineJob('formacion-frontend-demo') {
+        displayName('formacion-frontend-demo')
+        description('Pipeline multibranch de la demo: ramas dev, qua, pre y pro, y PR de origin')
+
+        branchSources {
+          branchSource {
+            source {
+              github {
+                // Identificador estable del source (evita duplicados al reaplicar la config).
+                // Forma de método: "id = ..." asignaría una variable del script, no del contexto.
+                id('formacion-frontend-demo')
+                apiUri('https://api.github.com')
+                repositoryUrl('https://github.com/chiptime/formacion-frontend-demo')
+                configuredByUrl(true)
+                repoOwner('chiptime')
+                repository('formacion-frontend-demo')
+                credentialsId('github-token')
+                traits {
+                  // Todas las ramas que pasen el filtro de nombre.
+                  gitHubBranchDiscovery { strategyId(3) }
+                  // Solo los PR creados en este repo (no los de forks); se construye el merge.
+                  gitHubPullRequestDiscovery { strategyId(1) }
+                  // Cabeceras que se construyen: las ramas de entorno y todos los PR (PR-<n>).
+                  // El resto (feature/*, bugfix/*, hotfix/*...) solo llega mediante PR.
+                  headWildcardFilter {
+                    includes('dev qua pre pro PR-*')
+                    excludes('')
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        configure { node ->
+          // Escaneo del repo cada minuto: en local no pueden llegar webhooks de GitHub.
+          // Se borra el trigger anterior para no acumular copias al reaplicar la configuración.
+          def triggers = node / 'triggers'
+          triggers.children().removeAll { it.name() == 'com.cloudbees.hudson.plugins.folder.computed.PeriodicFolderTrigger' }
+          def trigger = triggers.appendNode('com.cloudbees.hudson.plugins.folder.computed.PeriodicFolderTrigger')
+          // "interval" (ms) acompaña a "spec" igual que en la configuración hecha desde la UI.
+          trigger.appendNode('spec', [:], 'H/1 * * * *')
+          trigger.appendNode('interval', [:], '60000')
+
+          // Los jobs de ramas o PR que desaparecen del repo se borran solos (sin topes).
+          // El elemento de un proyecto multibranch es "orphanedItemStrategy" (de ComputedFolder).
+          def orphan = node / 'orphanedItemStrategy'
+          orphan.attributes()['class'] = 'com.cloudbees.hudson.plugins.folder.computed.DefaultOrphanedItemStrategy'
+          (orphan / 'pruneDeadBranches').setValue(true)
+          (orphan / 'daysToKeep').setValue(-1)
+          (orphan / 'numToKeep').setValue(-1)
+        }
+      }
