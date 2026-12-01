@@ -9,7 +9,7 @@ que no se sube al repositorio).
 ```
                        host (http://localhost:<puerto>)
    ┌──────────────────────────────────────────────────────────────────────┐
-   │  :8080            :9000          :8081   :8082   :8083   :8084        │
+   │  :8090            :8091          :8092   :8093   :8094   :8095        │
    │  Jenkins          SonarQube       dev     qua     pre     pro         │
    │  ┌──────────┐     ┌──────────┐   ┌─────┐ ┌─────┐ ┌─────┐ ┌─────┐     │
    │  │ JCasC    │     │ H2 (demo)│   │nginx│ │nginx│ │nginx│ │nginx│     │
@@ -30,9 +30,9 @@ que no se sube al repositorio).
 
 | Servicio | Qué es | Imagen | Puerto |
 |---|---|---|---|
-| `jenkins` | Controlador de Jenkins 2.541 LTS. Configurado por Configuration as Code (`jenkins/casc.yaml`): usuario admin, credenciales, servidor SonarQube y el job multibranch. Corre sobre Java 21 y lleva Node 22 LTS y git: los pipelines se ejecutan en el propio controlador (nodo integrado). | construida desde `jenkins/Dockerfile` | 8080 |
-| `sonarqube` | SonarQube Community Build 26.10 con base de datos H2 embebida. Analiza el código y aplica el Quality Gate. | `docker.io/library/sonarqube:26.10.0.133078-community` | 9000 |
-| `env-dev`, `env-qua`, `env-pre`, `env-pro` | Un nginx por entorno. Sirve el build que el pipeline ha copiado en `/deploy/<env>` y, mientras no haya nada, una página de aviso «Sin desplegar todavía en <env>». | `docker.io/library/nginx:alpine` | 8081-8084 |
+| `jenkins` | Controlador de Jenkins 2.541 LTS. Configurado por Configuration as Code (`jenkins/casc.yaml`): usuario admin, credenciales, servidor SonarQube y el job multibranch. Corre sobre Java 21 y lleva Node 22 LTS y git: los pipelines se ejecutan en el propio controlador (nodo integrado). | construida desde `jenkins/Dockerfile` | 8090 |
+| `sonarqube` | SonarQube Community Build 26.10 con base de datos H2 embebida. Analiza el código y aplica el Quality Gate. | `docker.io/library/sonarqube:26.10.0.133078-community` | 8091 |
+| `env-dev`, `env-qua`, `env-pre`, `env-pro` | Un nginx por entorno. Sirve el build que el pipeline ha copiado en `/deploy/<env>` y, mientras no haya nada, una página de aviso «Sin desplegar todavía en <env>». | `docker.io/library/nginx:alpine` | 8092-8095 |
 
 Volúmenes (se conservan entre arranques; `reset.sh` los borra):
 
