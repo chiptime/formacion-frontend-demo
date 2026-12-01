@@ -64,12 +64,12 @@ levanta con Docker Compose.
 
 | Rama  | Entorno | URL por defecto       |
 | ----- | ------- | --------------------- |
-| `dev` | dev     | http://localhost:8081 |
-| `qua` | qua     | http://localhost:8082 |
-| `pre` | pre     | http://localhost:8083 |
-| `pro` | pro     | http://localhost:8084 |
+| `dev` | dev     | http://localhost:8092 |
+| `qua` | qua     | http://localhost:8093 |
+| `pre` | pre     | http://localhost:8094 |
+| `pro` | pro     | http://localhost:8095 |
 
-Jenkins: http://localhost:8080 · SonarQube: http://localhost:9000. Los puertos se pueden cambiar en
+Jenkins: http://localhost:8090 · SonarQube: http://localhost:8091. Los puertos se pueden cambiar en
 `infra/.env`. Cada entorno muestra una franja con la versión, el commit, el build y la fecha del
 despliegue (el pipeline escribe `version.json` con `scripts/deploy.sh`).
 
