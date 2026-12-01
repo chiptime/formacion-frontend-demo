@@ -11,8 +11,14 @@ workflow-aggregator:608.v67378e9d3db_1
 # SCM Git
 git:5.11.0
 
-# Branch source de GitHub: job multibranch y descubrimiento de ramas y PR
+# Branch source de GitHub (referencia: el repo público de la demo): job multibranch y
+# descubrimiento de ramas y PR
 github-branch-source:1988.v87ea_66346560
+
+# Branch source de Gitea: es el que usa el flujo local. Descubre ramas y PR, recibe los webhooks
+# (/gitea-webhook/post) y publica el estado del build en el commit. 288 es la última versión
+# que pide Jenkins 2.528.3 o menor (la 291 exige 2.580.2).
+gitea:288.v41a_62fb_689a_c
 
 # SonarQube Scanner for Jenkins: withSonarQubeEnv y waitForQualityGate
 sonar:2.19.1

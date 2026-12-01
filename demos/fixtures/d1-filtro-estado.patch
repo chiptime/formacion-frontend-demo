@@ -1,0 +1,42 @@
+diff -ru a/test/formatter.test.js b/test/formatter.test.js
+--- a/test/formatter.test.js	2026-12-01 19:03:23.189157351 +0100
++++ b/test/formatter.test.js	2026-12-01 19:03:30.948426556 +0100
+@@ -45,6 +45,19 @@
+   });
+ });
+ 
++describe("formatter.isOpenStatus", () => {
++  test.each(["N", "P", "S"])("treats %s as open", (code) => {
++    expect(formatter.isOpenStatus(code)).toBe(true);
++  });
++
++  test.each(["D", "C", "X", undefined, null])(
++    "treats %s as not open",
++    (code) => {
++      expect(formatter.isOpenStatus(code)).toBe(false);
++    },
++  );
++});
++
+ describe("formatter.formatAmount", () => {
+   test("formats an amount in euros with Spanish separators", () => {
+     // es-ES only groups thousands from 5 digits (CLDR minimumGroupingDigits = 2).
+diff -ru a/webapp/model/formatter.js b/webapp/model/formatter.js
+--- a/webapp/model/formatter.js	2026-12-01 19:03:23.188988711 +0100
++++ b/webapp/model/formatter.js	2026-12-01 19:03:23.197353576 +0100
+@@ -33,6 +33,15 @@
+     },
+ 
+     /**
++     * Tells whether an order is still open, so the "open orders" status filter shows it.
++     * @param {string} [code] Status code (N, P, S, D or C).
++     * @returns {boolean} true for new, in preparation and shipped orders; false otherwise.
++     */
++    isOpenStatus(code) {
++      return code === "N" || code === "P" || code === "S";
++    },
++
++    /**
+      * Formats an amount as currency using Spanish conventions.
+      * @param {number} amount Amount to format.
+      * @param {string} [currency="EUR"] ISO 4217 currency code.

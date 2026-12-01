@@ -1,0 +1,80 @@
+"use strict";
+
+const path = require("node:path");
+const { loadUi5Module } = require("./helpers/ui5-define-shim");
+
+const ordersCsv = loadUi5Module(
+  path.join(__dirname, "../webapp/util/ordersCsv.js"),
+);
+
+const ORDERS = [
+  {
+    id: "PED-1",
+    customer: "Ferretería; Norte",
+    date: "2026-01-12",
+    amount: 10.5,
+    currency: "EUR",
+    status: "D",
+  },
+  {
+    id: "PED-2",
+    customer: 'Sur "SL"',
+    date: "2026-01-14",
+    amount: 20,
+    currency: "EUR",
+    status: "N",
+  },
+  { id: "PED-3", customer: null, status: "C" },
+];
+
+describe("ordersCsv.toCsv", () => {
+  test("returns only the header when there are no orders", () => {
+    expect(ordersCsv.toCsv([])).toBe("id;customer;date;amount;currency;status");
+    expect(ordersCsv.toCsv(undefined)).toBe(
+      "id;customer;date;amount;currency;status",
+    );
+  });
+
+  test("writes one line per order and escapes separators and quotes", () => {
+    const lines = ordersCsv.toCsv(ORDERS).split("\n");
+    expect(lines).toHaveLength(4);
+    expect(lines[1]).toBe('PED-1;"Ferretería; Norte";2026-01-12;10.5;EUR;D');
+    expect(lines[2]).toBe('PED-2;"Sur ""SL""";2026-01-14;20;EUR;N');
+    expect(lines[3]).toBe("PED-3;;;;;C");
+  });
+
+  test("skips delivered and cancelled orders with onlyOpen", () => {
+    const lines = ordersCsv.toCsv(ORDERS, { onlyOpen: true }).split("\n");
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toContain("PED-2");
+  });
+});
+
+describe("ordersCsv.countByStatus and summaryLine", () => {
+  test("counts orders per status and groups unknown ones", () => {
+    expect(ordersCsv.countByStatus([...ORDERS, {}, null])).toEqual({
+      D: 1,
+      N: 1,
+      C: 1,
+      "?": 2,
+    });
+    expect(ordersCsv.countByStatus(undefined)).toEqual({});
+  });
+
+  test("writes a sorted summary line", () => {
+    expect(ordersCsv.summaryLine(ORDERS)).toBe("C=1; D=1; N=1");
+    expect(ordersCsv.summaryLine([])).toBe("sin pedidos");
+  });
+});
+
+describe("ordersCsv.fileName", () => {
+  test("uses the ISO date of the export", () => {
+    expect(ordersCsv.fileName(new Date("2026-01-31T10:00:00Z"))).toBe(
+      "pedidos-2026-01-31.csv",
+    );
+  });
+
+  test("defaults to today", () => {
+    expect(ordersCsv.fileName()).toMatch(/^pedidos-\d{4}-\d{2}-\d{2}\.csv$/);
+  });
+});

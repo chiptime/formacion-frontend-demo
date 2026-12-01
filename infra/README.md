@@ -1,7 +1,8 @@
-# Stack de la demo: Jenkins + SonarQube + 4 entornos simulados
+# Stack de la demo: Gitea + Jenkins + SonarQube + 4 entornos simulados
 
 Este directorio levanta, con Docker Compose, el stack de CI/CD que se usa en la demo de la
-formación. Todo corre en local; nada de lo que hay aquí contiene secretos (están en `infra/.env`,
+formación. El flujo en vivo usa **Gitea local** como forja git (el repositorio público de GitHub
+queda como referencia del código). Todo corre en local; nada de lo que hay aquí contiene secretos (están en `infra/.env`,
 que no se sube al repositorio).
 
 ## Arquitectura
@@ -9,8 +10,8 @@ que no se sube al repositorio).
 ```
                        host (http://localhost:<puerto>)
    ┌──────────────────────────────────────────────────────────────────────┐
-   │  :8090            :8091          :8092   :8093   :8094   :8095        │
-   │  Jenkins          SonarQube       dev     qua     pre     pro         │
+   │  :8090            :8091          :8092   :8093   :8094   :8095  :8096 │
+   │  Jenkins          SonarQube       dev     qua     pre     pro   Gitea │
    │  ┌──────────┐     ┌──────────┐   ┌─────┐ ┌─────┐ ┌─────┐ ┌─────┐     │
    │  │ JCasC    │     │ H2 (demo)│   │nginx│ │nginx│ │nginx│ │nginx│     │
    │  │ Job DSL  │     │ ES       │   └──┬──┘ └──┬──┘ └──┬──┘ └──┬──┘     │
@@ -30,12 +31,14 @@ que no se sube al repositorio).
 
 | Servicio | Qué es | Imagen | Puerto |
 |---|---|---|---|
-| `jenkins` | Controlador de Jenkins 2.541 LTS. Configurado por Configuration as Code (`jenkins/casc.yaml`): usuario admin, credenciales, servidor SonarQube y el job multibranch. Corre sobre Java 21 y lleva Node 22 LTS y git: los pipelines se ejecutan en el propio controlador (nodo integrado). | construida desde `jenkins/Dockerfile` | 8090 |
+| `jenkins` | Controlador de Jenkins 2.541 LTS. Configurado por Configuration as Code (`jenkins/casc.yaml`): usuario admin, credenciales, servidores SonarQube y Gitea y el job multibranch. Corre sobre Java 21 y lleva Node 22 LTS y git: los pipelines se ejecutan en el propio controlador (nodo integrado). | construida desde `jenkins/Dockerfile` | 8090 |
+| `gitea` | Forja git local (Gitea 28, imagen *rootless*, SQLite). Aloja el repositorio `formacion/formacion-frontend-demo`, las PR, las revisiones y la protección de ramas. Se configura por variables `GITEA__<sección>__<CLAVE>` en `compose.yaml`; desde dentro de la red de compose es `http://gitea:3000`. | `docker.io/gitea/gitea:28.4.0-rootless` | 8096 |
 | `sonarqube` | SonarQube Community Build 26.10 con base de datos H2 embebida. Analiza el código y aplica el Quality Gate. | `docker.io/library/sonarqube:26.10.0.133078-community` | 8091 |
 | `env-dev`, `env-qua`, `env-pre`, `env-pro` | Un nginx por entorno. Sirve el build que el pipeline ha copiado en `/deploy/<env>` y, mientras no haya nada, una página de aviso «Sin desplegar todavía en <env>». | `docker.io/library/nginx:alpine` | 8092-8095 |
 
 Volúmenes (se conservan entre arranques; `reset.sh` los borra):
 
+- `formacion-demo_gitea_data`, `formacion-demo_gitea_config`: repositorios, usuarios y PR de Gitea.
 - `formacion-demo_sonarqube_data`, `formacion-demo_sonarqube_extensions`, `formacion-demo_sonarqube_logs`: datos de SonarQube.
 - `formacion-demo_jenkins_home`: `JENKINS_HOME` (plugins, credenciales, jobs, workspaces, caché de npm).
 - `formacion-demo_deploy`: artefactos desplegados, `/deploy/{dev,qua,pre,pro}`.
@@ -48,14 +51,15 @@ Volúmenes (se conservan entre arranques; `reset.sh` los borra):
 Requisitos: Docker (o podman con su socket, ver abajo), Docker Compose v2 y `jq`.
 
 ```bash
-infra/up.sh       # arranca todo: SonarQube → bootstrap → Jenkins → entornos
+infra/up.sh       # arranca todo: SonarQube → bootstrap → Gitea → bootstrap → Jenkins → entornos
 infra/down.sh     # detiene el stack y conserva los volúmenes
 infra/reset.sh    # detiene el stack y BORRA los volúmenes (pide confirmación; -y para omitirla)
 ```
 
 La primera vez, `up.sh` crea `infra/.env` a partir de `.env.example` y genera contraseñas
-aleatorias para Jenkins y SonarQube. Solo tienes que rellenar `GITHUB_TOKEN` (ver abajo) y
-volver a ejecutar `up.sh`. Las contraseñas están en `infra/.env`; no las pierdas.
+aleatorias para Jenkins, SonarQube y los usuarios de Gitea; los tokens de Gitea y SonarQube los
+generan los scripts de bootstrap. No hay nada que rellenar a mano con el flujo local. Las
+contraseñas y los tokens están en `infra/.env`; no las pierdas.
 
 Si cambias algo en `infra/jenkins/casc.yaml`, basta con `infra/down.sh && infra/up.sh`:
 Configuration as Code se aplica en cada arranque. (Si `casc.yaml` tiene un error, Jenkins
@@ -71,13 +75,63 @@ Configuration as Code se aplica en cada arranque. (Si `casc.yaml` tiene un error
   como `SONAR_TOKEN`, crea el webhook hacia Jenkins, crea el Quality Gate
   «Formacion - Clean as You Code» y lo deja como predeterminado, y define «Código nuevo» como
   «versión anterior».
+- `bootstrap-gitea.sh`: prepara Gitea (ver «Gitea» más abajo). Idempotente: la segunda ejecución no
+  cambia nada.
+- `bootstrap-jenkins.sh`: espera al primer escaneo del job y quita la marca que impide que ese
+  primer escaneo lance los builds de dev, qua, pre y pro a la vez. Idempotente.
 - `down.sh` / `reset.sh`: parar conservando datos / parar y borrar datos.
 
 ### Puertos
 
 Los puertos por defecto están en `.env.example` (`JENKINS_PORT`, `SONAR_PORT`, `DEV_PORT`,
-`QUA_PORT`, `PRE_PORT`, `PRO_PORT`). Si alguno está ocupado en tu máquina, `up.sh` te dice cuál
+`QUA_PORT`, `PRE_PORT`, `PRO_PORT`, `GITEA_PORT`). Si alguno está ocupado en tu máquina, `up.sh` te dice cuál
 y basta con cambiar esa variable en `infra/.env`.
+
+## Gitea
+
+`bootstrap-gitea.sh` (lo ejecuta `up.sh`) deja Gitea así:
+
+| Qué | Detalle |
+|---|---|
+| URL | http://localhost:8096 (dentro de la red de compose: `http://gitea:3000`), puerto `GITEA_PORT` |
+| Usuarios | `admin` (administrador del sitio), `autor` (abre las PR y fusiona), `revisor` (las aprueba) y `jenkins-ci` (la cuenta de Jenkins: escanea, publica el estado de los builds y empuja los tags). Contraseñas y tokens de API en `infra/.env` (`GITEA_*_PASSWORD`, `GITEA_*_TOKEN`); los tokens no se imprimen nunca |
+| Repositorio | Organización `formacion`, repositorio `formacion/formacion-frontend-demo`, rama por defecto `dev`. Se siembra con el árbol de trabajo de este repositorio (archivos versionados, modificados y no ignorados; nunca `infra/.env`) en `dev`, `qua`, `pre` y `pro`, en el mismo commit |
+| Equipo | `formacion/equipo` con permiso de escritura: `autor`, `revisor` y `jenkins-ci` |
+| Protección de ramas | `dev`, `qua`, `pre` y `pro`: sin push directo (tampoco force push ni borrado), PR obligatoria, **1 aprobación**, aprobaciones obsoletas descartadas al llegar un commit nuevo, merge bloqueado si hay revisiones que piden cambios, el administrador tampoco puede saltarse la regla y estado de Jenkins obligatorio: `formacion-frontend-demo/pipeline/pr-<rama destino>`. El autor no puede aprobar su propia PR |
+| Estilos de merge | Squash y merge commit (sin rebase ni fast-forward) |
+| CODEOWNERS | `.gitea/CODEOWNERS` (`* @revisor`), que Gitea respeta para pedir la revisión. Viene de `infra/gitea/seed-overlay/`, que se copia sobre la siembra |
+| Tags | Protección `v*`: solo `jenkins-ci` y `admin` pueden crearlos |
+| Webhook | Hacia `http://jenkins:8080/gitea-webhook/post` con push, PR, creación y borrado de ramas |
+
+Por qué una organización y no un repositorio de `autor`: así `autor` y `revisor` son iguales ante
+las reglas (los dos son miembros de un equipo) y ninguno es dueño del repositorio.
+
+### Jenkins ↔ Gitea
+
+- El plugin `gitea` (versión fijada en `plugins.txt`; la última que acepta Jenkins 2.541) aporta el
+  *branch source* de Gitea, el receptor de webhooks y la publicación del estado en el commit.
+- `jenkins/casc.yaml` registra el servidor Gitea (`http://gitea:3000`, con `http://localhost:8096`
+  como alias para casar los webhooks), la credencial `gitea-token` (cuenta `jenkins-ci` + su token)
+  y el job multibranch. Con `SCM_PROVIDER=github` en `infra/.env` el job apunta al repositorio
+  público de GitHub (credencial `github-token`); por defecto es `gitea`.
+- Los webhooks arrancan los builds de PR y de rama al instante; el escaneo cada minuto es la red de
+  seguridad. El job no construye las ramas descubiertas en el primer escaneo (para no lanzar cuatro
+  builds a la vez, el de pro se quedaría esperando la aprobación): `bootstrap-jenkins.sh` lo
+  reactiva después.
+- `semantic-release` no puede usar `@semantic-release/github` contra Gitea. `.releaserc.js` elige
+  los plugins según `SCM_PROVIDER`: con Gitea usa el analizador de commits, las notas y un plugin
+  mínimo propio que publica la release por la API de Gitea (el tag lo empuja `semantic-release`
+  por HTTP con la credencial de CI); con GitHub, `@semantic-release/github`. `.releaserc.json` solo
+  apunta a `.releaserc.js`. El plugin comunitario `@saithodev/semantic-release-gitea` no se ha
+  usado porque está sin mantenimiento desde 2022.
+
+### Historia de la configuración de GitHub
+
+Hasta la versión anterior del stack, Jenkins leía el repositorio público de GitHub: *branch source*
+de GitHub con un token personal fine-grained (credencial `github-token`) y escaneo periódico, sin
+webhooks. Esa configuración se conserva como `SCM_PROVIDER=github` (ver «Token de GitHub»). El
+flujo de las demos usa Gitea porque permite aprobar PR con varios usuarios, webhooks locales y
+reiniciar el estado en segundos.
 
 ## El Quality Gate de la demo
 
@@ -103,7 +157,7 @@ Comprobado contra la versión instalada (SonarQube 26.10) a través de su Web AP
   condiciones son de fallo. Un gate recién creado trae condiciones por defecto, por eso el
   script las borra antes de crear las suyas.
 
-## Token de GitHub
+## Token de GitHub (solo con `SCM_PROVIDER=github`)
 
 Jenkins lee el repo público y publica tags y releases con un **fine-grained personal access
 token** (GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens),
@@ -135,9 +189,10 @@ Lo que este stack garantiza dentro del job multibranch `formacion-frontend-demo`
 - `waitForQualityGate abortPipeline: true` recibe el webhook de SonarQube.
 - El despliegue copia el artefacto a `/deploy/<env>` (`dev`, `qua`, `pre` o `pro`); el nginx de
   ese entorno lo sirve y `/version.json` se publica sin caché.
-- Credenciales: `github-token` (usuario + token), `sonar-token` (secret text).
+- Credenciales: `gitea-token` (cuenta `jenkins-ci` + token; con `SCM_PROVIDER=github`, `github-token`) y `sonar-token` (secret text). La variable de entorno global `SCM_PROVIDER` indica al `Jenkinsfile` cuál usar al publicar el release.
 - Se construyen las ramas `dev`, `qua`, `pre`, `pro` y todos los PR (cabecera `PR-<n>`); el resto
-  de ramas solo llega mediante PR. El repo se reescanea cada minuto.
+  de ramas solo llega mediante PR. El repo se reescanea cada minuto y los webhooks de Gitea lanzan
+  los builds al momento.
 - SonarQube Community Build **no analiza ramas ni PR**: no pases `sonar.branch.name`; el Quality
   Gate se exige en el pipeline, no como decoración del PR.
 
@@ -187,5 +242,20 @@ Jenkins se detenga al arrancar en vez de quedar a medias. Mira la línea `SEVERE
 **`npx sonar-scanner` falla con «Java 17 is not supported».** El paquete actual de
 `sonar-scanner` exige Java 21. La imagen de Jenkins ya lleva Java 21; no la cambies a una variante
 `jdk17`.
+
+**Los builds de Jenkins tardan minutos (o `npm` se queda colgado).** Con podman rootless el DNS por
+defecto de los contenedores reenvía a `127.0.0.53` (systemd-resolved) y puede dejar de responder: los
+nombres internos (`gitea`, `sonarqube`) siguen resolviéndose pero no `registry.npmjs.org`. El
+contenedor de Jenkins fija por eso resolvedores públicos (`dns:` en `compose.yaml`, variables
+`CONTAINER_DNS_1` y `CONTAINER_DNS_2`). Comprobación:
+`docker exec formacion-jenkins curl -sI https://registry.npmjs.org`.
+
+**Edité `casc.yaml` o `compose.yaml` con un editor y Jenkins no lo ve.** Si el editor reemplaza el
+archivo (nuevo *inode*), el bind mount del contenedor sigue apuntando al antiguo. Recrea el
+contenedor: `docker-compose -f infra/compose.yaml up -d --force-recreate jenkins`.
+
+**La rama de un PR no se construye al abrirla.** Mira que el webhook llegó (Gitea → repositorio →
+Ajustes → Webhooks → entregas recientes). Los scripts de `demos/` piden el build a Jenkins a los
+40 s si no llega, así que ninguna demo se queda parada.
 
 **Un puerto ya está ocupado.** `up.sh` lista el servicio y la variable a cambiar en `infra/.env`.

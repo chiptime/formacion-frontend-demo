@@ -26,7 +26,7 @@ hotfix/*  ─┘   (PR)    (PR)    (PR)    (PR)
 | `dev` | dev     | automático                           | integración continua del equipo          |
 | `qua` | qua     | automático                           | pruebas de calidad                       |
 | `pre` | pre     | automático                           | tag de release candidate (`v1.2.0-rc.N`) |
-| `pro` | pro     | **con aprobación manual** en Jenkins | tag y GitHub Release (`v1.2.0`)          |
+| `pro` | pro     | **con aprobación manual** en Jenkins | tag y release (`v1.2.0`)                 |
 
 Reglas de fusión:
 
@@ -59,8 +59,10 @@ commitear y `commit-msg` valida el mensaje.
 
 ## Entornos y herramientas en local
 
-El stack (Jenkins, SonarQube y los cuatro entornos) está en [`infra/`](infra/README.md) y se
-levanta con Docker Compose.
+El stack (Gitea, Jenkins, SonarQube y los cuatro entornos) está en [`infra/`](infra/README.md) y se
+levanta con Docker Compose. **El flujo local usa Gitea** (http://localhost:8096) como forja git:
+PR, aprobaciones del revisor, protección de ramas y webhooks hacia Jenkins. El repositorio público de
+GitHub (`chiptime/formacion-frontend-demo`) queda como referencia del código.
 
 | Rama  | Entorno | URL por defecto       |
 | ----- | ------- | --------------------- |
@@ -69,9 +71,21 @@ levanta con Docker Compose.
 | `pre` | pre     | http://localhost:8094 |
 | `pro` | pro     | http://localhost:8095 |
 
-Jenkins: http://localhost:8090 · SonarQube: http://localhost:8091. Los puertos se pueden cambiar en
+Gitea: http://localhost:8096 · Jenkins: http://localhost:8090 · SonarQube: http://localhost:8091. Los puertos se pueden cambiar en
 `infra/.env`. Cada entorno muestra una franja con la versión, el commit, el build y la fecha del
 despliegue (el pipeline escribe `version.json` con `scripts/deploy.sh`).
+
+## Demos reproducibles
+
+[`demos/`](demos/README.md) tiene un script por demo del curso (`d1.sh` … `d8.sh`), `reset.sh` para
+volver al estado inicial y `run-all.sh` para ejecutarlas todas y ver el resultado y la duración de
+cada una. Cada script usa los usuarios `autor` y `revisor` de Gitea, así que todas las PR pasan por
+la aprobación de un revisor.
+
+```bash
+infra/up.sh            # una vez: levanta el stack y prepara Gitea, Jenkins y SonarQube
+demos/run-all.sh       # reset + D1, D2, D3, D4, D5, D6 y D8
+```
 
 ## Notas
 

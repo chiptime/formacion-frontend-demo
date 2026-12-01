@@ -1,4 +1,4 @@
-# Stack local de CI/CD para la demo: Jenkins + SonarQube + 4 entornos simulados.
+# Stack local de CI/CD para la demo: Gitea + Jenkins + SonarQube + 4 entornos simulados.
 #
 # Compatibilidad con podman (el host de la demo usa Docker CLI emulado por podman rootless):
 #   - Todas las imágenes están cualificadas (docker.io/...): sin /etc/containers/registries.conf
@@ -9,7 +9,7 @@
 #     archivos montados deben ser legibles por todos (modo 644 / 755).
 #
 # Los secretos y los puertos del host salen de infra/.env (ver .env.example). Arranca con
-# infra/up.sh: crea .env si falta, espera a SonarQube y lo prepara antes de levantar Jenkins.
+# infra/up.sh: crea .env si falta, prepara SonarQube y Gitea antes de levantar Jenkins.
 
 name: formacion-demo
 
@@ -58,7 +58,7 @@ services:
     ports:
       - "${SONAR_PORT:-8091}:9000"
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:8091/api/system/status | grep -q '\"status\":\"UP\"'"]
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9000/api/system/status | grep -q '\"status\":\"UP\"'"]
       interval: 10s
       timeout: 5s
       retries: 30
@@ -68,11 +68,58 @@ services:
         limits:
           memory: 3G
 
+  gitea:
+    # Forja git local de la demo (sustituye a GitHub en el flujo en vivo): repos, PR, revisiones
+    # y protección de ramas. Imagen "rootless" con SQLite: un solo contenedor, sin base de datos
+    # aparte. Se configura por variables GITEA__<sección>__<CLAVE> (equivalen a app.ini).
+    image: ${GITEA_IMAGE:-docker.io/gitea/gitea:28.4.0-rootless}
+    container_name: formacion-gitea
+    environment:
+      GITEA__security__INSTALL_LOCK: "true"
+      GITEA__database__DB_TYPE: sqlite3
+      GITEA__server__DOMAIN: localhost
+      # URL con la que se abre Gitea desde el navegador del host. Dentro de la red de compose
+      # Jenkins lo ve como http://gitea:3000.
+      GITEA__server__ROOT_URL: "http://localhost:${GITEA_PORT:-8096}/"
+      GITEA__server__HTTP_PORT: "3000"
+      GITEA__server__DISABLE_SSH: "true"
+      GITEA__server__OFFLINE_MODE: "true"
+      # Los webhooks hacia Jenkins van a una dirección privada de la red de compose.
+      GITEA__security__ALLOWED_HOST_LIST: "private,loopback"
+      GITEA__service__DISABLE_REGISTRATION: "true"
+      GITEA__service__REQUIRE_SIGNIN_VIEW: "false"
+      GITEA__repository__DEFAULT_BRANCH: dev
+      GITEA__actions__ENABLED: "false"
+      GITEA__log__LEVEL: Warn
+      GITEA__other__SHOW_FOOTER_VERSION: "false"
+    volumes:
+      - gitea_data:/var/lib/gitea
+      - gitea_config:/etc/gitea
+    ports:
+      - "${GITEA_PORT:-8096}:3000"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:3000/api/healthz >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
   jenkins:
     build:
       context: ./jenkins
     image: localhost/formacion-demo/jenkins:local
     container_name: formacion-jenkins
+    # Jenkins necesita Internet (npm, descarga del scanner). Con podman rootless, el DNS por
+    # defecto reenvía a 127.0.0.53 (systemd-resolved), que dentro del contenedor no responde y los
+    # builds tardan minutos en fallar o en arrancar. Se fijan resolvedores públicos; los nombres
+    # internos (gitea, sonarqube...) los sigue resolviendo el DNS de la red de compose.
+    dns:
+      - "${CONTAINER_DNS_1:-1.1.1.1}"
+      - "${CONTAINER_DNS_2:-9.9.9.9}"
     environment:
       # Configuration as Code (infra/jenkins/casc.yaml) se aplica en cada arranque.
       CASC_JENKINS_CONFIG: /var/jenkins_config/casc.yaml
@@ -84,6 +131,13 @@ services:
       JENKINS_URL: "http://localhost:${JENKINS_PORT:-8090}/"
       JENKINS_ADMIN_USER: "${JENKINS_ADMIN_USER:?infra/.env no define JENKINS_ADMIN_USER (copia infra/.env.example)}"
       JENKINS_ADMIN_PASSWORD: "${JENKINS_ADMIN_PASSWORD:?infra/.env no define JENKINS_ADMIN_PASSWORD (infra/up.sh la genera la primera vez)}"
+      # Proveedor del repo que construye el job multibranch: gitea (por defecto) o github.
+      SCM_PROVIDER: "${SCM_PROVIDER:-gitea}"
+      GITEA_PORT: "${GITEA_PORT:-8096}"
+      GITEA_ORG: "${GITEA_ORG:-formacion}"
+      GITEA_REPO: "${GITEA_REPO:-formacion-frontend-demo}"
+      GITEA_CI_USER: "${GITEA_CI_USER:-jenkins-ci}"
+      GITEA_CI_TOKEN: "${GITEA_CI_TOKEN:-}"
       GITHUB_USER: ${GITHUB_USER:-}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
       SONAR_TOKEN: ${SONAR_TOKEN:-}
@@ -96,8 +150,9 @@ services:
       - "${JENKINS_PORT:-8090}:8080"
     depends_on:
       - sonarqube
+      - gitea
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://localhost:8090/login"]
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://localhost:8080/login"]
       interval: 15s
       timeout: 5s
       retries: 20
@@ -144,6 +199,10 @@ services:
       - "${PRO_PORT:-8095}:80"
 
 volumes:
+  # Repos, usuarios y PR de Gitea (SQLite + repositorios git) y su app.ini con los secretos
+  # generados. infra/reset.sh los borra.
+  gitea_data:
+  gitea_config:
   # Datos de SonarQube (H2, índices). Se reutiliza entre arranques; infra/reset.sh lo borra.
   sonarqube_data:
   sonarqube_extensions:

@@ -116,14 +116,31 @@ pipeline {
       steps {
         // semantic-release needs the branch checked out by name, not detached.
         sh 'git checkout -B "$BRANCH_NAME"'
-        // pre -> v1.2.0-rc.N, pro -> v1.2.0 (see .releaserc.json). The token is
-        // only visible inside this block and Jenkins masks it in the log.
-        withCredentials([usernamePassword(
-          credentialsId: 'github-token',
-          usernameVariable: 'GH_USER',
-          passwordVariable: 'GITHUB_TOKEN'
-        )]) {
-          sh 'npx semantic-release'
+        // pre -> v1.2.0-rc.N, pro -> v1.2.0 (see .releaserc.js). The CI credential is only
+        // visible inside this block and Jenkins masks it in the log. SCM_PROVIDER (a global
+        // Jenkins variable, "gitea" by default) selects the credential and how the release
+        // is published: Gitea (local flow) or GitHub (reference repository).
+        script {
+          def credentialsId = (env.SCM_PROVIDER ?: 'gitea') == 'github' ? 'github-token' : 'gitea-token'
+          withCredentials([usernamePassword(
+            credentialsId: credentialsId,
+            usernameVariable: 'CI_GIT_USER',
+            passwordVariable: 'CI_GIT_TOKEN'
+          )]) {
+            // Single quotes: the shell expands the variables, so Groovy never sees the secret.
+            sh '''
+              # The tag is pushed over HTTP with the CI credential (user:token in the URL).
+              export GIT_CREDENTIALS="$CI_GIT_USER:$CI_GIT_TOKEN"
+              export RELEASE_REPOSITORY_URL="$(git remote get-url origin)"
+              # The release itself is published with the provider API (see .releaserc.js).
+              if [ "${SCM_PROVIDER:-gitea}" = github ]; then
+                export GITHUB_TOKEN="$CI_GIT_TOKEN"
+              else
+                export GITEA_TOKEN="$CI_GIT_TOKEN"
+              fi
+              npx semantic-release
+            '''
+          }
         }
       }
     }
