@@ -10,9 +10,9 @@ ENV_EXAMPLE="$INFRA_DIR/.env.example"
 COMPOSE_FILE="$INFRA_DIR/compose.yaml"
 
 # Host ports by default (overridable in infra/.env).
-readonly DEFAULT_JENKINS_PORT=8080
-readonly DEFAULT_SONAR_PORT=9000
-readonly DEFAULT_ENV_PORTS=(8081 8082 8083 8084)
+readonly DEFAULT_JENKINS_PORT=8090
+readonly DEFAULT_SONAR_PORT=8091
+readonly DEFAULT_ENV_PORTS=(8092 8093 8094 8095)
 readonly ENV_NAMES=(dev qua pre pro)
 
 # --- Logging ---------------------------------------------------------------------------
