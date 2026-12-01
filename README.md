@@ -10,7 +10,7 @@ prácticas frontend. La aplicación es lo de menos: lo que se enseña es todo lo
   (semantic-release: `v1.2.0-rc.1` en `pre`, `v1.2.0` en `pro`).
 - Calidad: ESLint, Prettier, tests con Jest y cobertura, SonarQube con Quality Gate bloqueante.
 - CI/CD con un `Jenkinsfile` declarativo y despliegue simulado en cuatro entornos.
-- Revisión de PR con IA (CodeRabbit) y reglas para asistentes de código (`AGENTS.md`).
+- Reglas para asistentes de código con IA (`AGENTS.md`).
 - Dependabot para mantener las dependencias al día.
 
 ## Modelo de ramas
@@ -75,9 +75,6 @@ despliegue (el pipeline escribe `version.json` con `scripts/deploy.sh`).
 
 ## Notas
 
-- **CodeRabbit** no revisa automáticamente repositorios públicos con menos de 10 estrellas. Con
-  `@coderabbitai review` en un comentario del PR, la revisión se lanza a mano. Su configuración
-  está en `.coderabbit.yaml`.
 - SonarQube Community Build no analiza ramas ni PR por separado: el Quality Gate se exige en el
   pipeline (`waitForQualityGate abortPipeline: true`).
 - La cobertura se exige sobre `webapp/model/`, donde está la lógica. `Component`, controladores y
