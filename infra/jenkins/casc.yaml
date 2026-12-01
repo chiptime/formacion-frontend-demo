@@ -2,8 +2,9 @@
 #
 # Se aplica en cada arranque del controlador (CASC_JENKINS_CONFIG). Las expresiones ${VAR}
 # se expanden con variables de entorno que define infra/compose.yaml a partir de infra/.env:
-# ningún secreto vive en este archivo. Si el token de GitHub está vacío el controlador arranca
-# igual; solo falla el escaneo de ramas del job.
+# ningún secreto vive en este archivo. El job multibranch lee el repo de Gitea (flujo local,
+# SCM_PROVIDER=gitea, por defecto) o del repo público de GitHub (SCM_PROVIDER=github, referencia).
+# Si el token de GitHub está vacío el controlador arranca igual; solo falla el escaneo de ramas.
 
 jenkins:
   systemMessage: "Demo de CI/CD de la formación «Buenas prácticas Frontend». Configuración declarativa: infra/jenkins/casc.yaml"
@@ -26,6 +27,9 @@ jenkins:
         env:
           - key: CI
             value: "true"
+          # El Jenkinsfile elige la credencial y la forma de publicar el release según el proveedor.
+          - key: SCM_PROVIDER
+            value: "${SCM_PROVIDER:-gitea}"
 
 # Configuraciones globales "sin clasificar": las que su plugin no etiqueta con un @Symbol
 # se agrupan aquí con el nombre de su clase (location, sonarGlobalConfiguration).
@@ -40,10 +44,29 @@ unclassified:
         serverUrl: "http://sonarqube:9000"
         credentialsId: "sonar-token"
 
+  # Servidor Gitea del flujo local. serverUrl es la dirección dentro de la red de compose;
+  # aliasUrl, la que ve el navegador (ROOT_URL de Gitea): los webhooks la traen en el payload y
+  # el plugin los asocia al servidor por cualquiera de las dos.
+  giteaServers:
+    servers:
+      - displayName: "Gitea local"
+        serverUrl: "http://gitea:3000"
+        aliasUrl: "http://localhost:${GITEA_PORT:-8096}"
+        # El webhook lo crea infra/bootstrap-gitea.sh; el plugin no toca la configuración del repo.
+        manageHooks: false
+        credentialsId: "gitea-token"
+
 credentials:
   system:
     domainCredentials:
       - credentials:
+          # Cuenta jenkins-ci de Gitea + su token (lo genera infra/bootstrap-gitea.sh). Sirve para
+          # escanear el repo, publicar el estado del build y empujar tags y releases.
+          - usernamePassword:
+              id: "gitea-token"
+              description: "Gitea: cuenta jenkins-ci + token del repo formacion-frontend-demo"
+              username: "${GITEA_CI_USER:-jenkins-ci}"
+              password: "${GITEA_CI_TOKEN:-}"
           # Usuario de GitHub + fine-grained PAT. Es usernamePassword porque el branch source
           # de GitHub y semantic-release (push de tags y releases) necesitan ambos.
           - usernamePassword:
@@ -60,33 +83,44 @@ credentials:
 # Job multibranch creado con Job DSL en cada arranque (el script es idempotente).
 jobs:
   - script: |
+      // gitea (por defecto) o github; lo define SCM_PROVIDER en infra/.env.
+      def provider = (System.getenv('SCM_PROVIDER') ?: 'gitea').toLowerCase()
+      def giteaOrg = System.getenv('GITEA_ORG') ?: 'formacion'
+      def giteaRepo = System.getenv('GITEA_REPO') ?: 'formacion-frontend-demo'
+      // true solo cuando el job se crea ahora (primer arranque o tras demos/reset.sh): su primer
+      // escaneo no debe lanzar builds. infra/bootstrap-jenkins.sh quita esa marca cuando el
+      // escaneo inicial termina. En un reinicio normal el job ya existe y no se vuelve a poner.
+      def freshJob = jenkins.model.Jenkins.get().getItem('formacion-frontend-demo') == null
+
       multibranchPipelineJob('formacion-frontend-demo') {
         displayName('formacion-frontend-demo')
         description('Pipeline multibranch de la demo: ramas dev, qua, pre y pro, y PR de origin')
 
-        branchSources {
-          branchSource {
-            source {
-              github {
-                // Identificador estable del source (evita duplicados al reaplicar la config).
-                // Forma de método: "id = ..." asignaría una variable del script, no del contexto.
-                id('formacion-frontend-demo')
-                apiUri('https://api.github.com')
-                repositoryUrl('https://github.com/chiptime/formacion-frontend-demo')
-                configuredByUrl(true)
-                repoOwner('chiptime')
-                repository('formacion-frontend-demo')
-                credentialsId('github-token')
-                traits {
-                  // Todas las ramas que pasen el filtro de nombre.
-                  gitHubBranchDiscovery { strategyId(3) }
-                  // Solo los PR creados en este repo (no los de forks); se construye el merge.
-                  gitHubPullRequestDiscovery { strategyId(1) }
-                  // Cabeceras que se construyen: las ramas de entorno y todos los PR (PR-<n>).
-                  // El resto (feature/*, bugfix/*, hotfix/*...) solo llega mediante PR.
-                  headWildcardFilter {
-                    includes('dev qua pre pro PR-*')
-                    excludes('')
+        if (provider == 'github') {
+          branchSources {
+            branchSource {
+              source {
+                github {
+                  // Identificador estable del source (evita duplicados al reaplicar la config).
+                  // Forma de método: "id = ..." asignaría una variable del script, no del contexto.
+                  id('formacion-frontend-demo')
+                  apiUri('https://api.github.com')
+                  repositoryUrl('https://github.com/chiptime/formacion-frontend-demo')
+                  configuredByUrl(true)
+                  repoOwner('chiptime')
+                  repository('formacion-frontend-demo')
+                  credentialsId('github-token')
+                  traits {
+                    // Todas las ramas que pasen el filtro de nombre.
+                    gitHubBranchDiscovery { strategyId(3) }
+                    // Solo los PR creados en este repo (no los de forks); se construye el merge.
+                    gitHubPullRequestDiscovery { strategyId(1) }
+                    // Cabeceras que se construyen: las ramas de entorno y todos los PR (PR-<n>).
+                    // El resto (feature/*, bugfix/*, hotfix/*...) solo llega mediante PR.
+                    headWildcardFilter {
+                      includes('dev qua pre pro PR-*')
+                      excludes('')
+                    }
                   }
                 }
               }
@@ -95,7 +129,56 @@ jobs:
         }
 
         configure { node ->
-          // Escaneo del repo cada minuto: en local no pueden llegar webhooks de GitHub.
+          if (provider != 'github') {
+            // El source de Gitea no expone símbolo para Job DSL: se escribe su XML directamente.
+            // Estrategia 3 = todas las ramas; PR: 1 = se construye el merge con la rama destino.
+            // El filtro es el mismo que con GitHub: ramas de entorno y todos los PR (PR-<n>).
+            // "Suppress automatic SCM triggering" para todo lo que no sea una PR (PR-<n>), solo en
+            // la creación del job: descubrir dev, qua, pre y pro (primer arranque o reset) no
+            // lanza cuatro builds a la vez (el de pro se quedaría esperando la aprobación con el
+            // único ejecutor ocupado). infra/bootstrap-jenkins.sh quita la marca después del
+            // primer escaneo; a partir de ahí los webhooks de Gitea y "Scan Repository Now"
+            // construyen las ramas con normalidad.
+            def branchProperties = freshJob ? """
+                      <properties class="java.util.Arrays\$ArrayList">
+                        <a class="jenkins.branch.BranchProperty-array">
+                          <jenkins.branch.NoTriggerBranchProperty>
+                            <triggeredBranchesRegex>^PR-[0-9]+\$</triggeredBranchesRegex>
+                            <strategy>INDEXING</strategy>
+                          </jenkins.branch.NoTriggerBranchProperty>
+                        </a>
+                      </properties>""" : """
+                      <properties class="empty-list"/>"""
+            def sourceXml = """
+              <sources class="jenkins.branch.MultiBranchProject\$BranchSourceList">
+                <data>
+                  <jenkins.branch.BranchSource>
+                    <source class="org.jenkinsci.plugin.gitea.GiteaSCMSource">
+                      <id>formacion-frontend-demo</id>
+                      <serverUrl>http://gitea:3000</serverUrl>
+                      <repoOwner>$giteaOrg</repoOwner>
+                      <repository>$giteaRepo</repository>
+                      <credentialsId>gitea-token</credentialsId>
+                      <traits>
+                        <org.jenkinsci.plugin.gitea.BranchDiscoveryTrait><strategyId>3</strategyId></org.jenkinsci.plugin.gitea.BranchDiscoveryTrait>
+                        <org.jenkinsci.plugin.gitea.OriginPullRequestDiscoveryTrait><strategyId>1</strategyId></org.jenkinsci.plugin.gitea.OriginPullRequestDiscoveryTrait>
+                        <jenkins.scm.impl.trait.WildcardSCMHeadFilterTrait>
+                          <includes>dev qua pre pro PR-*</includes>
+                          <excludes></excludes>
+                        </jenkins.scm.impl.trait.WildcardSCMHeadFilterTrait>
+                      </traits>
+                    </source>
+                    <strategy class="jenkins.branch.DefaultBranchPropertyStrategy">@@PROPERTIES@@
+                    </strategy>
+                  </jenkins.branch.BranchSource>
+                </data>
+              </sources>""".replace('@@PROPERTIES@@', branchProperties)
+            node.children().removeAll { it.name() == 'sources' }
+            node.append(new XmlParser().parseText(sourceXml))
+          }
+
+          // Escaneo del repo cada minuto como red de seguridad: con Gitea los webhooks
+          // (push y PR) arrancan los builds al instante; con GitHub, en local, no llegan.
           // Se borra el trigger anterior para no acumular copias al reaplicar la configuración.
           def triggers = node / 'triggers'
           triggers.children().removeAll { it.name() == 'com.cloudbees.hudson.plugins.folder.computed.PeriodicFolderTrigger' }

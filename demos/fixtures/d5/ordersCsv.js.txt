@@ -1,0 +1,84 @@
+sap.ui.define([], function () {
+  "use strict";
+
+  const HEADER = ["id", "customer", "date", "amount", "currency", "status"];
+
+  /**
+   * Escapes one CSV field: wraps it in quotes when it has a separator, quote or line break.
+   * @param {*} value Field value.
+   * @returns {string} The escaped field ("" for null or undefined).
+   */
+  function escapeField(value) {
+    if (value === undefined || value === null) {
+      return "";
+    }
+    const text = String(value);
+    if (/[";\n]/.test(text)) {
+      return `"${text.replace(/"/g, '""')}"`;
+    }
+    return text;
+  }
+
+  return {
+    /**
+     * Converts orders to CSV text (separator ";", header included).
+     * @param {Array<object>} orders Orders to export.
+     * @param {{onlyOpen?: boolean}} [options] onlyOpen skips delivered and cancelled orders.
+     * @returns {string} The CSV text, one order per line.
+     */
+    toCsv(orders, options = {}) {
+      if (!Array.isArray(orders) || orders.length === 0) {
+        return HEADER.join(";");
+      }
+      const rows = orders
+        .filter((order) => {
+          if (!options.onlyOpen) {
+            return true;
+          }
+          return order.status !== "D" && order.status !== "C";
+        })
+        .map((order) => HEADER.map((key) => escapeField(order[key])).join(";"));
+      return [HEADER.join(";"), ...rows].join("\n");
+    },
+
+    /**
+     * Counts the orders of each status, so the export can show a short summary line.
+     * @param {Array<object>} orders Orders to count.
+     * @returns {Object<string, number>} Number of orders per status code (unknown codes as "?").
+     */
+    countByStatus(orders) {
+      const counts = {};
+      if (!Array.isArray(orders)) {
+        return counts;
+      }
+      for (const order of orders) {
+        const key = order && order.status ? order.status : "?";
+        counts[key] = (counts[key] || 0) + 1;
+      }
+      return counts;
+    },
+
+    /**
+     * Writes the one-line summary that goes below the CSV, e.g. "N=2; D=1".
+     * @param {Array<object>} orders Orders to summarize.
+     * @returns {string} The summary, or "sin pedidos" when there are none.
+     */
+    summaryLine(orders) {
+      const counts = this.countByStatus(orders);
+      const keys = Object.keys(counts).sort((a, b) => a.localeCompare(b));
+      if (keys.length === 0) {
+        return "sin pedidos";
+      }
+      return keys.map((key) => `${key}=${counts[key]}`).join("; ");
+    },
+
+    /**
+     * Builds the file name of an export, e.g. "pedidos-2026-01-31.csv".
+     * @param {Date} [date] Export date (today by default).
+     * @returns {string} The file name.
+     */
+    fileName(date = new Date()) {
+      return `pedidos-${date.toISOString().slice(0, 10)}.csv`;
+    },
+  };
+});
