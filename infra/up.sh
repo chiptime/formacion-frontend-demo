@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Levanta el stack de la demo: SonarQube, Jenkins y los cuatro entornos simulados.
+# Levanta el stack de la demo: Gitea, SonarQube, Jenkins y los cuatro entornos simulados.
 #   1. Comprueba que el motor de contenedores responde y que los puertos están libres.
 #   2. Crea infra/.env a partir de .env.example si no existe (y genera las contraseñas).
 #   3. Arranca SonarQube y espera a que esté sano.
 #   4. Ejecuta bootstrap-sonar.sh si todavía no hay SONAR_TOKEN.
-#   5. Arranca Jenkins y los entornos, espera a Jenkins y muestra las URLs.
+#   5. Arranca Gitea y ejecuta bootstrap-gitea.sh (usuarios, tokens, repo sembrado, protecciones).
+#   6. Arranca Jenkins y los entornos, espera a Jenkins, ejecuta bootstrap-jenkins.sh (deja el job
+#      listo tras su primer escaneo) y muestra las URLs.
 # Se puede ejecutar con el stack ya levantado: no cambia nada, solo comprueba.
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
@@ -15,6 +17,7 @@ require_var JENKINS_ADMIN_USER "Edítalo a mano."
 require_var JENKINS_ADMIN_PASSWORD "Vuelve a generar .env (bórralo y ejecuta otra vez)."
 require_var SONAR_ADMIN_USER "Edítalo a mano."
 require_var SONAR_ADMIN_PASSWORD "Vuelve a generar .env (bórralo y ejecuta otra vez)."
+require_var GITEA_ADMIN_PASSWORD "Vuelve a generar .env (bórralo y ejecuta otra vez)."
 check_ports
 
 # --- SonarQube -------------------------------------------------------------------------
@@ -35,6 +38,20 @@ if [ -z "$(env_get SONAR_TOKEN 2>/dev/null || true)" ]; then
 else
   ok "SONAR_TOKEN ya configurado: SonarQube ya está preparado"
 fi
+
+# --- Gitea -----------------------------------------------------------------------------
+
+# Before Jenkins: its credential (GITEA_CI_TOKEN) is created by the bootstrap and JCasC reads
+# it from infra/.env when the controller starts.
+info "Arrancando Gitea ($(gitea_url)) ..."
+compose up -d gitea
+printf 'Esperando a que Gitea esté sano'
+if ! wait_gitea_up 120; then
+  compose logs --tail 40 gitea >&2 || true
+  die "Gitea no responde después de 2 min. Revisa los logs: docker-compose -f infra/compose.yaml logs gitea"
+fi
+ok "Gitea sano en $(gitea_url)"
+"$INFRA_DIR/bootstrap-gitea.sh"
 
 # --- Jenkins and environments ----------------------------------------------------------
 
@@ -59,6 +76,7 @@ if ! wait_http_200 "$(jenkins_url)login" 300 formacion-jenkins; then
   die "Jenkins no responde en $(jenkins_url). Mira los errores (SEVERE) en los logs de arriba."
 fi
 ok "Jenkins listo en $(jenkins_url)"
+"$INFRA_DIR/bootstrap-jenkins.sh"
 
 # --- Sanity checks ---------------------------------------------------------------------
 
@@ -76,6 +94,7 @@ echo
 ok "Stack de la demo levantado"
 echo "  Jenkins:   $(jenkins_url)   (usuario y contraseña: $ENV_FILE)"
 echo "  SonarQube: $(sonar_url)   (usuario y contraseña: $ENV_FILE)"
+echo "  Gitea:     $(gitea_url)   (usuarios admin, autor, revisor y jenkins-ci: contraseñas en $ENV_FILE)"
 for env in "${ENV_NAMES[@]}"; do
   printf '  %-9s %s\n' "$env:" "$(env_url "$env")"
 done
