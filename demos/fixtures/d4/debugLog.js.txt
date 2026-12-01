@@ -1,0 +1,15 @@
+sap.ui.define([], function () {
+  "use strict";
+
+  return {
+    /**
+     * Prints an order to the console while debugging (forbidden by AGENTS.md and by ESLint).
+     * @param {object} order Order to print.
+     * @returns {object} The same order.
+     */
+    dump(order) {
+      console.log("order", order);
+      return order;
+    },
+  };
+});

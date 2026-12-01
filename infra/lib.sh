@@ -12,6 +12,7 @@ COMPOSE_FILE="$INFRA_DIR/compose.yaml"
 # Host ports by default (overridable in infra/.env).
 readonly DEFAULT_JENKINS_PORT=8090
 readonly DEFAULT_SONAR_PORT=8091
+readonly DEFAULT_GITEA_PORT=8096
 readonly DEFAULT_ENV_PORTS=(8092 8093 8094 8095)
 readonly ENV_NAMES=(dev qua pre pro)
 
@@ -120,7 +121,8 @@ ensure_env_file() {
   fi
   chmod 600 "$ENV_FILE"
   local key generated=0
-  for key in JENKINS_ADMIN_PASSWORD SONAR_ADMIN_PASSWORD; do
+  for key in JENKINS_ADMIN_PASSWORD SONAR_ADMIN_PASSWORD GITEA_ADMIN_PASSWORD \
+             GITEA_AUTOR_PASSWORD GITEA_REVISOR_PASSWORD GITEA_CI_PASSWORD; do
     if [ -z "$(env_get "$key" 2>/dev/null || true)" ]; then
       env_set "$key" "$(random_password)"
       generated=1
@@ -143,6 +145,7 @@ check_ports() {
   local pairs=(
     "sonarqube:SONAR_PORT:$DEFAULT_SONAR_PORT:formacion-sonarqube"
     "jenkins:JENKINS_PORT:$DEFAULT_JENKINS_PORT:formacion-jenkins"
+    "gitea:GITEA_PORT:$DEFAULT_GITEA_PORT:formacion-gitea"
     "env-dev:DEV_PORT:${DEFAULT_ENV_PORTS[0]}:formacion-env-dev"
     "env-qua:QUA_PORT:${DEFAULT_ENV_PORTS[1]}:formacion-env-qua"
     "env-pre:PRE_PORT:${DEFAULT_ENV_PORTS[2]}:formacion-env-pre"
@@ -164,6 +167,7 @@ check_ports() {
 
 jenkins_url() { printf 'http://localhost:%s/' "$(env_or_default JENKINS_PORT "$DEFAULT_JENKINS_PORT")"; }
 sonar_url()   { printf 'http://localhost:%s' "$(env_or_default SONAR_PORT "$DEFAULT_SONAR_PORT")"; }
+gitea_url()   { printf 'http://localhost:%s' "$(env_or_default GITEA_PORT "$DEFAULT_GITEA_PORT")"; }
 # Prints the host URL of one simulated environment (dev, qua, pre or pro).
 env_url() {
   local i name
@@ -186,6 +190,18 @@ wait_http_200() {
     if [ "$code" = "200" ]; then printf '\n'; return 0; fi
     if [ -n "$cname" ] && ! container_running "$cname"; then printf '\n'; return 2; fi
     printf '.'; sleep 3
+  done
+  printf '\n'
+  return 1
+}
+
+# Polls Gitea until /api/healthz answers HTTP 200 (or TIMEOUT seconds elapse).
+wait_gitea_up() {
+  local timeout="$1" started=$SECONDS code
+  until [ $((SECONDS - started)) -ge "$timeout" ]; do
+    code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$(gitea_url)/api/healthz" 2>/dev/null || true)
+    if [ "$code" = "200" ]; then printf '\n'; return 0; fi
+    printf '.'; sleep 2
   done
   printf '\n'
   return 1
