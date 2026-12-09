@@ -98,7 +98,7 @@ y basta con cambiar esa variable en `infra/.env`.
 | Repositorio | Organización `formacion`, repositorio `formacion/formacion-frontend-demo`, rama por defecto `dev`. Se siembra con el árbol de trabajo de este repositorio (archivos versionados, modificados y no ignorados; nunca `infra/.env`) en `dev`, `qua`, `pre` y `pro`, en el mismo commit |
 | Equipo | `formacion/equipo` con permiso de escritura: `autor`, `revisor` y `jenkins-ci` |
 | Protección de ramas | `dev`, `qua`, `pre` y `pro`: sin push directo (tampoco force push ni borrado), PR obligatoria, **1 aprobación**, aprobaciones obsoletas descartadas al llegar un commit nuevo, merge bloqueado si hay revisiones que piden cambios, el administrador tampoco puede saltarse la regla y estado de Jenkins obligatorio: `formacion-frontend-demo/pipeline/pr-<rama destino>`. El autor no puede aprobar su propia PR |
-| Estilos de merge | Squash y merge commit (sin rebase ni fast-forward) |
+| Estilo de merge | Solo merge commit (sin squash, rebase ni fast-forward) |
 | CODEOWNERS | `.gitea/CODEOWNERS` (`* @revisor`), que Gitea respeta para pedir la revisión. Viene de `infra/gitea/seed-overlay/`, que se copia sobre la siembra |
 | Tags | Protección `v*`: solo `jenkins-ci` y `admin` pueden crearlos |
 | Webhook | Hacia `http://jenkins:8080/gitea-webhook/post` con push, PR, creación y borrado de ramas |

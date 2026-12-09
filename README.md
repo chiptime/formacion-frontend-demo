@@ -30,8 +30,9 @@ hotfix/*  ─┘   (PR)    (PR)    (PR)    (PR)
 
 Reglas de fusión:
 
-- `feature/*`, `bugfix/*` o `hotfix/*` → `dev`: **squash**, un commit por cambio.
-- Promociones entre ramas de entorno (`dev → qua → pre → pro`): **merge commit**, para conservar el
+- `feature/*`, `bugfix/*` o `hotfix/*` → `dev`: **merge commit**; cada commit de la rama es un
+  Conventional Commit (commitlint lo valida) y llega a `dev` tal cual.
+- Promociones entre ramas de entorno (`dev → qua → pre → pro`): también **merge commit**, para conservar el
   historial y que el commit promovido sea el mismo que se validó.
 - Promoción selectiva (un cambio concreto directo a `pre`): PR `feature/*` → `pre` con
   **merge commit**.

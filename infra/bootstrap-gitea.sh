@@ -8,7 +8,7 @@
 #      usuarios dentro. El administrador es propietario de la organización.
 #   4. Crea el repositorio formacion/formacion-frontend-demo y lo siembra con el árbol de trabajo
 #      de este repositorio en las ramas dev, qua, pre y pro (el mismo commit en las cuatro).
-#   5. Ajusta el repositorio: estilos de merge (squash y merge commit), protección de las cuatro
+#   5. Ajusta el repositorio: estilo de merge (solo merge commit), protección de las cuatro
 #      ramas (PR obligatoria, 1 aprobación, estado de Jenkins obligatorio), protección de tags v*
 #      y webhook hacia Jenkins.
 # Uso: infra/bootstrap-gitea.sh   (Gitea debe estar arrancado; infra/up.sh ya lo garantiza)
@@ -231,14 +231,14 @@ fi
 
 # --- 5. Repository settings ------------------------------------------------------------
 
-# Merge styles: squash (feature -> dev) and merge commit (promotions); no rebase, no fast-forward.
+# Merge style: merge commit for every PR (features and promotions); no squash, rebase or fast-forward.
 # No branch is deleted after merging by default: dev, qua and pre must survive their own PR.
 api_ok PATCH "/repos/$ORG/$REPO" '{
   "default_branch": "dev", "has_issues": true, "has_pull_requests": true, "has_wiki": false,
-  "allow_merge_commits": true, "allow_squash_merge": true, "allow_rebase": false,
+  "allow_merge_commits": true, "allow_squash_merge": false, "allow_rebase": false,
   "allow_rebase_explicit": false, "allow_fast_forward_only_merge": false,
   "default_merge_style": "merge", "default_delete_branch_after_merge": false}'
-ok "Estilos de merge: squash y merge commit; rama por defecto: dev"
+ok "Estilo de merge: solo merge commit; rama por defecto: dev"
 
 # Branch protection, equivalent to the GitHub ruleset of the course: no direct push (this also
 # blocks force-push and deletion), pull request with 1 approval from someone else, stale

@@ -252,7 +252,7 @@ pr_approve() {
   gitea_ok "$1" POST "$REPO_API/pulls/$2/reviews" "$(jq -nc --arg b "${3:-Aprobado}" '{event: "APPROVED", body: $b}')"
 }
 
-# pr_merge USER N STYLE TITLE [delete-branch] — merges; STYLE is squash or merge. Sets G_CODE.
+# pr_merge USER N STYLE TITLE [delete-branch] — merges; STYLE is merge (the only style the repository allows). Sets G_CODE.
 pr_merge() {
   local user="$1" n="$2" style="$3" title="$4" del="${5:-false}"
   gitea "$user" POST "$REPO_API/pulls/$n/merge" "$(jq -nc --arg s "$style" --arg t "$title" --argjson d "$del" \

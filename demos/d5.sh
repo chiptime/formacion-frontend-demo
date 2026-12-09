@@ -60,7 +60,7 @@ pause_here
 step "Gitea: check en rojo y merge bloqueado, aunque el revisor apruebe"
 wait_pr_status "$pr" failure
 pr_approve revisor "$pr" "Aprobada a falta de tests."
-expect_merge_blocked autor "$pr" squash
+expect_merge_blocked autor "$pr" merge
 look "$(pr_web "$pr")" "El check de Jenkins en rojo y el merge bloqueado"
 pause_here
 
