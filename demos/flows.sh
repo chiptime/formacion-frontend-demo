@@ -89,7 +89,7 @@ flow_feature_to_dev() {
 
   step "Reglas de la rama: el autor no puede aprobarse y sin aprobación no hay merge"
   expect_self_approval_refused "$FEATURE_PR"
-  expect_merge_blocked autor "$FEATURE_PR" squash
+  expect_merge_blocked autor "$FEATURE_PR" merge
   look "$(pr_web "$FEATURE_PR")" "El botón de merge desactivado: falta 1 aprobación"
   pause_here
 
@@ -101,18 +101,18 @@ flow_feature_to_dev() {
   look "$(pr_web "$FEATURE_PR")" "La revisión aprobada de revisor y el merge ya disponible"
   pause_here
 
-  step "Squash and merge y borrado de la rama (un commit por cambio en dev)"
+  step "Merge commit y borrado de la rama (los commits de la feature llegan a dev tal cual)"
   dev_build_before="$(last_build "$(branch_job dev)")"
-  pr_merge autor "$FEATURE_PR" squash "$title (#$FEATURE_PR)" true
+  pr_merge autor "$FEATURE_PR" merge "Merge PR #$FEATURE_PR desde $FEATURE_BRANCH" true
   case "$G_CODE" in 2??) ;; *) fail "El merge falló (HTTP $G_CODE): $G_BODY" ;; esac
   [ "$(pr_state "$FEATURE_PR")" = "merged" ] || fail "La PR no figura como fusionada."
   DEV_SHA_AFTER="$(branch_sha dev)"
   [ "$DEV_SHA_AFTER" != "$dev_before" ] || fail "dev no ha avanzado tras el merge."
   gitea admin GET "$REPO_API/git/commits/$DEV_SHA_AFTER"
-  [ "$(printf '%s' "$G_BODY" | jq '.parents | length')" = 1 ] || fail "El commit de dev no es de un solo padre: no ha sido squash."
+  [ "$(printf '%s' "$G_BODY" | jq '.parents | length')" = 2 ] || fail "El commit de dev no tiene dos padres: no ha sido un merge commit."
   [ -z "$(branch_sha "$FEATURE_BRANCH")" ] || fail "La rama $FEATURE_BRANCH no se ha borrado."
-  check "dev avanza a $(short_sha "$DEV_SHA_AFTER") con un único commit y la rama $FEATURE_BRANCH se ha borrado"
-  look "$(repo_web)/commits/branch/dev" "Un solo commit nuevo en dev (squash) con el título de la PR"
+  check "dev avanza a $(short_sha "$DEV_SHA_AFTER") con un merge commit y la rama $FEATURE_BRANCH se ha borrado"
+  look "$(repo_web)/commits/branch/dev" "En dev: el commit convencional de la feature y el merge commit de la PR"
   pause_here
 
   step "El build de dev se despliega en DEV"
